@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>선적 관리 시스템</title>
+<style>
+/* ────────────────────────────────────────────
+   아래 두 줄을 본인의 Airtable 정보로 교체하세요
+   ──────────────────────────────────────────── */
+/* AIRTABLE_API_KEY 와 AIRTABLE_BASE_ID 는
+   아래 <script> 안의 CONFIG 객체에 있습니다  */
+
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#ffffff;--bg2:#f7f7f5;--bg3:#f0efeb;
+  --bg-info:#e6f1fb;--bg-success:#eaf3de;--bg-warning:#faeeda;--bg-danger:#fcebeb;
+  --txt:#1a1a18;--txt2:#6b6b67;--txt3:#9d9d97;
+  --txt-info:#185fa5;--txt-success:#3b6d11;--txt-warning:#854f0b;--txt-danger:#a32d2d;
+  --bdr:rgba(0,0,0,.1);--bdr2:rgba(0,0,0,.18);
+  --r:8px;--r2:12px;
+}
+@media(prefers-color-scheme:dark){:root{
+  --bg:#1c1c1a;--bg2:#262624;--bg3:#2e2e2b;
+  --bg-info:#0c2a4a;--bg-success:#132a07;--bg-warning:#3a2005;--bg-danger:#3a0f0f;
+  --txt:#f0efe9;--txt2:#a0a09a;--txt3:#6b6b65;
+  --txt-info:#85b7eb;--txt-success:#97c459;--txt-warning:#ef9f27;--txt-danger:#f09595;
+  --bdr:rgba(255,255,255,.1);--bdr2:rgba(255,255,255,.18);
+}}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:14px;color:var(--txt);background:var(--bg3);min-height:100vh}
+
+/* ── 비밀번호 화면 ── */
+#lock-screen{position:fixed;inset:0;background:var(--bg3);display:flex;align-items:center;justify-content:center;z-index:999}
+.lock-box{background:var(--bg);border:0.5px solid var(--bdr2);border-radius:var(--r2);padding:32px;width:320px;text-align:center}
+.lock-title{font-size:18px;font-weight:500;margin-bottom:6px}
+.lock-sub{font-size:13px;color:var(--txt2);margin-bottom:20px}
+.lock-input{width:100%;padding:9px 12px;border:0.5px solid var(--bdr2);border-radius:var(--r);background:var(--bg2);color:var(--txt);font-size:14px;margin-bottom:10px;text-align:center;letter-spacing:.1em}
+.lock-btn{width:100%;padding:9px;border-radius:var(--r);border:none;background:var(--bg-info);color:var(--txt-info);font-size:14px;font-weight:500;cursor:pointer}
+.lock-err{font-size:12px;color:var(--txt-danger);margin-top:8px;display:none}
+
+/* ── 레이아웃 ── */
+#app{display:none}
+.topbar{background:var(--bg);border-bottom:0.5px solid var(--bdr);padding:10px 16px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;position:sticky;top:0;z-index:10}
+.logo{font-size:15px;font-weight:500}
+.tab-nav{display:flex;gap:2px;background:var(--bg2);padding:3px;border-radius:var(--r)}
+.tab{padding:5px 12px;border-radius:6px;font-size:13px;cursor:pointer;border:none;background:transparent;color:var(--txt2);font-family:inherit}
+.tab.active{background:var(--bg);color:var(--txt);font-weight:500;border:0.5px solid var(--bdr)}
+.btn{padding:6px 12px;border-radius:var(--r);background:var(--bg);border:0.5px solid var(--bdr2);font-size:13px;cursor:pointer;color:var(--txt);font-family:inherit}
+.btn:hover{background:var(--bg2)}
+.btn-primary{background:var(--bg-info);color:var(--txt-info);border-color:transparent;font-weight:500}
+
+/* ── 목록 + 상세 ── */
+.layout{display:grid;grid-template-columns:290px 1fr;min-height:calc(100vh - 50px)}
+.sidebar{background:var(--bg);border-right:0.5px solid var(--bdr);display:flex;flex-direction:column}
+.sidebar-top{padding:10px;border-bottom:0.5px solid var(--bdr);display:flex;gap:6px}
+.search{flex:1;padding:7px 10px;border-radius:var(--r);border:0.5px solid var(--bdr2);background:var(--bg2);font-size:13px;color:var(--txt);font-family:inherit}
+.bl-list{overflow-y:auto;flex:1}
+.bl-row{padding:11px 14px;border-bottom:0.5px solid var(--bdr);cursor:pointer}
+.bl-row:hover{background:var(--bg2)}
+.bl-row.sel{background:var(--bg-info)}
+.bl-no{font-size:13px;font-weight:500}
+.bl-meta{font-size:11px;color:var(--txt2);margin-top:3px;display:flex;gap:5px;flex-wrap:wrap}
+.dot{width:7px;height:7px;border-radius:50%;flex-shrink:0;margin-top:2px}
+.detail{padding:18px;overflow-y:auto}
+.dh{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:14px;gap:8px;flex-wrap:wrap}
+.dh-title{font-size:17px;font-weight:500}
+.dh-sub{font-size:12px;color:var(--txt2);margin-top:3px}
+.sbadge{padding:3px 10px;border-radius:var(--r);font-size:12px;font-weight:500}
+.ig{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-bottom:14px}
+.ic{background:var(--bg2);border-radius:var(--r);padding:9px 11px}
+.ic .lbl{font-size:11px;color:var(--txt2);margin-bottom:2px}
+.ic .val{font-size:13px;font-weight:500}
+.sec-title{font-size:11px;font-weight:500;color:var(--txt2);text-transform:uppercase;letter-spacing:.05em;margin-bottom:7px}
+.tl{background:var(--bg2);border-radius:var(--r);padding:12px 14px;margin-bottom:14px}
+.tl-row{display:flex;gap:10px}
+.tl-col{display:flex;flex-direction:column;align-items:center}
+.tl-ic{width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:500;flex-shrink:0;margin-top:2px}
+.tl-line{width:1px;height:12px;background:var(--bdr2);margin:2px 0}
+.tl-done{background:#EAF3DE;color:#3B6D11}
+.tl-cur{background:#E6F1FB;color:#185FA5}
+.tl-pend{background:var(--bg2);color:var(--txt3);border:0.5px solid var(--bdr2)}
+.tl-lbl{font-size:13px;font-weight:500;padding-top:4px}
+.tl-date{font-size:11px;color:var(--txt2);margin-top:1px}
+.doc-group-label{font-size:11px;color:var(--txt2);font-weight:500;margin:10px 0 5px}
+.doc-row{display:flex;align-items:center;justify-content:space-between;padding:8px 11px;background:var(--bg);border:0.5px solid var(--bdr);border-radius:var(--r);margin-bottom:5px}
+.doc-left{display:flex;align-items:center;gap:8px}
+.doc-ic{width:30px;height:30px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:500;flex-shrink:0;text-align:center;line-height:1.2;white-space:pre}
+.ds-btn{font-size:11px;padding:3px 9px;border-radius:var(--r);cursor:pointer;border:none;font-family:inherit}
+.ds-issued{background:#EAF3DE;color:#3B6D11}
+.ds-pending{background:#FAEEDA;color:#854F0B}
+.ds-draft{background:var(--bg2);color:var(--txt2)}
+.prog-bar{height:4px;background:var(--bg2);border-radius:2px;overflow:hidden}
+.prog-fill{height:100%;border-radius:2px;transition:width .3s}
+
+/* ── 스케줄 탭 ── */
+.sched-wrap{padding:16px}
+.sum-row{display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap}
+.sum-c{flex:1;min-width:70px;background:var(--bg);border:0.5px solid var(--bdr);border-radius:var(--r);padding:10px 12px;text-align:center}
+.sum-n{font-size:20px;font-weight:500}
+.sum-l{font-size:11px;color:var(--txt2);margin-top:2px}
+.tbl-wrap{background:var(--bg);border-radius:var(--r2);border:0.5px solid var(--bdr);overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{padding:9px 12px;font-weight:500;color:var(--txt2);text-align:left;background:var(--bg2);white-space:nowrap}
+td{padding:9px 12px;border-top:0.5px solid var(--bdr);vertical-align:middle}
+tr:hover td{background:var(--bg2)}
+
+/* ── 모달 ── */
+.modal-wrap{display:none;position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:100;align-items:center;justify-content:center}
+.modal-wrap.show{display:flex}
+.modal{background:var(--bg);border-radius:var(--r2);border:0.5px solid var(--bdr2);padding:20px;width:480px;max-width:96vw;max-height:90vh;overflow-y:auto}
+.modal-title{font-size:16px;font-weight:500;margin-bottom:14px}
+.fg{display:flex;flex-direction:column;gap:3px;margin-bottom:10px}
+.fg label{font-size:12px;color:var(--txt2)}
+.fg input,.fg select{padding:7px 10px;border-radius:var(--r);border:0.5px solid var(--bdr2);background:var(--bg2);font-size:13px;color:var(--txt);font-family:inherit;width:100%}
+.fg2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ma{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
+
+/* ── 로딩/토스트 ── */
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#1a1a18;color:#f0efe9;padding:8px 18px;border-radius:20px;font-size:13px;opacity:0;transition:opacity .3s;pointer-events:none;z-index:200}
+.toast.show{opacity:1}
+.loading{display:flex;align-items:center;justify-content:center;gap:8px;padding:40px;color:var(--txt2);font-size:13px}
+
+/* ── 반응형 ── */
+@media(max-width:640px){
+  .layout{grid-template-columns:1fr}
+  .sidebar{max-height:240px}
+  .ig{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+
+<!-- 비밀번호 잠금 화면 -->
+<div id="lock-screen">
+  <div class="lock-box">
+    <div class="lock-title">선적 관리 시스템</div>
+    <div class="lock-sub">접속 비밀번호를 입력하세요</div>
+    <input class="lock-input" type="password" id="pw-input" placeholder="••••••" onkeydown="if(event.key==='Enter')tryUnlock()">
+    <button class="lock-btn" onclick="tryUnlock()">접속</button>
+    <div class="lock-err" id="pw-err">비밀번호가 틀렸습니다</div>
+  </div>
+</div>
+
+<!-- 메인 앱 -->
+<div id="app">
+  <div class="topbar">
+    <span class="logo">선적 관리 시스템</span>
+    <div class="tab-nav">
+      <button class="tab active" onclick="showTab('list',this)">B/L 목록</button>
+      <button class="tab" onclick="showTab('sched',this)">스케줄 현황</button>
+    </div>
+    <div style="display:flex;gap:6px">
+      <button class="btn" onclick="loadBLs()">↻ 새로고침</button>
+      <button class="btn" onclick="openModal(null)">+ 신규 B/L</button>
+    </div>
+  </div>
+
+  <div id="tab-list">
+    <div class="layout">
+      <div class="sidebar">
+        <div class="sidebar-top">
+          <input class="search" placeholder="B/L No. / 선사 / Shipper 검색" oninput="doFilter(this.value)">
+        </div>
+        <div class="bl-list" id="bl-list"><div class="loading">불러오는 중...</div></div>
+      </div>
+      <div class="detail" id="detail">
+        <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:300px;gap:8px;color:var(--txt2)">
+          <div style="font-size:32px;opacity:.2">&#128230;</div>
+          <span>좌측에서 B/L을 선택하세요</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="tab-sched" style="display:none">
+    <div class="sched-wrap" id="sched-content"><div class="loading">불러오는 중...</div></div>
+  </div>
+</div>
+
+<!-- 등록/수정 모달 -->
+<div class="modal-wrap" id="modal-wrap">
+  <div class="modal">
+    <div class="modal-title" id="modal-title">신규 B/L 등록</div>
+    <div class="fg2">
+      <div class="fg"><label>B/L No. *</label><input id="f-blno" placeholder="COSCO1234567"></div>
+      <div class="fg"><label>선사 *</label><input id="f-carrier" placeholder="COSCO"></div>
+    </div>
+    <div class="fg2">
+      <div class="fg"><label>선적항 (POL)</label><input id="f-pol" placeholder="부산 KRPUS"></div>
+      <div class="fg"><label>도착항 (POD)</label><input id="f-pod" placeholder="USLAX"></div>
+    </div>
+    <div class="fg2">
+      <div class="fg"><label>컨테이너 No.</label><input id="f-cntr" placeholder="CSNU1234567"></div>
+      <div class="fg"><label>Shipper</label><input id="f-shipper" placeholder="ABC Corp."></div>
+    </div>
+    <div class="fg2">
+      <div class="fg"><label>Consignee</label><input id="f-consignee" placeholder="XYZ Trading"></div>
+      <div class="fg"><label>품목 (Cargo)</label><input id="f-cargo" placeholder="Fresh Fruits"></div>
+    </div>
+    <div class="fg2">
+      <div class="fg"><label>ETD</label><input id="f-etd" type="date"></div>
+      <div class="fg"><label>ETA</label><input id="f-eta" type="date"></div>
+    </div>
+    <div class="fg2">
+      <div class="fg"><label>S/I Cutoff</label><input id="f-si" type="date"></div>
+      <div class="fg"><label>CY Open</label><input id="f-cy" type="date"></div>
+    </div>
+    <div class="fg">
+      <label>진행 상태</label>
+      <select id="f-status">
+        <option value="준비중">준비중</option>
+        <option value="진행중">진행중</option>
+        <option value="완료">완료</option>
+        <option value="주의필요">주의 필요</option>
+      </select>
+    </div>
+    <div class="fg">
+      <label>메모</label>
+      <input id="f-memo" placeholder="특이사항, 담당자 등">
+    </div>
+    <div class="ma">
+      <button class="btn" onclick="closeModal()">취소</button>
+      <button class="btn btn-primary" onclick="saveBL()" id="save-btn">저장</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ════════════════════════════════════════════
+   ★ 아래 3가지를 본인 정보로 교체하세요 ★
+   ════════════════════════════════════════════ */
+const CONFIG = {
+  AIRTABLE_API_KEY: 'patOp96eXDtvy3tuv',
+  AIRTABLE_BASE_ID: 'appezxIYNLk65b7h3',
+  AIRTABLE_TABLE:   'BL_Management',
+  APP_PASSWORD:     '1837',          // 접속 비밀번호 (원하는 것으로 변경)
+};
+/* ════════════════════════════════════════════ */
+
+const DOCS = [
+  {key:'Invoice',           icon:'INV',    grp:'blue',   label:'Invoice'},
+  {key:'LMO_Invoice',       icon:'LMO\nINV',grp:'blue',  label:'LMO attachment to Invoice'},
+  {key:'Packing_List',      icon:'P/L',    grp:'blue',   label:'Packing List'},
+  {key:'Bill_of_Lading',    icon:'B/L',    grp:'blue',   label:'Bill of Lading'},
+  {key:'Phytosanitary',     icon:'PHY',    grp:'teal',   label:'Phytosanitary Certificate'},
+  {key:'Cert_Origin',       icon:'C/O',    grp:'teal',   label:'Certificate of Origin'},
+  {key:'Cert_Quality',      icon:'C/Q',    grp:'teal',   label:'Certificate of Quality'},
+  {key:'Cert_Weight',       icon:'C/W',    grp:'teal',   label:'Certificate of Weight'},
+  {key:'LMO_Analysis',      icon:'LMO',    grp:'amber',  label:'LMO Analysis Certificate'},
+  {key:'Cert_Cleanliness',  icon:'CLN',    grp:'amber',  label:'Certificate of Cleanliness'},
+  {key:'Fumigation',        icon:'FUM',    grp:'amber',  label:'Fumigation Certificate'},
+  {key:'Pesticide_Residue', icon:'PRC',    grp:'amber',  label:'Pesticide Residue Analysis Certificate'},
+  {key:'Mfg_Flowchart',     icon:'MFG',    grp:'purple', label:'Manufacturing (Process) Flow Chart'},
+  {key:'Shelf_Life',        icon:'SLD',    grp:'purple', label:'Shelf-Life Declaration'},
+];
+const GRP_NAMES = {blue:'기본 서류', teal:'검역·품질 서류', amber:'분석·처리 서류', purple:'규격·생산 서류'};
+const GRP_COLORS = {
+  blue:  {bg:'#E6F1FB', color:'#185FA5'},
+  teal:  {bg:'#E1F5EE', color:'#0F6E56'},
+  amber: {bg:'#FAEEDA', color:'#854F0B'},
+  purple:{bg:'#EEEDFE', color:'#534AB7'},
+};
+const STATUS_CFG = {
+  '준비중':   {dot:'#888780', bg:'var(--bg2)',       color:'var(--txt2)'},
+  '진행중':   {dot:'#378ADD', bg:'var(--bg-info)',   color:'var(--txt-info)'},
+  '완료':     {dot:'#639922', bg:'var(--bg-success)',color:'var(--txt-success)'},
+  '주의필요': {dot:'#E24B4A', bg:'var(--bg-danger)', color:'var(--txt-danger)'},
+};
+const DS_ORDER = ['미발행','진행중','발행완료'];
+const DS_CLASS = {'발행완료':'ds-issued','진행중':'ds-pending','미발행':'ds-draft'};
+
+let allBLs = [], selId = null, filterTxt = '', editId = null;
+const AT_URL = () => `https://api.airtable.com/v0/${CONFIG.AIRTABLE_BASE_ID}/${encodeURIComponent(CONFIG.AIRTABLE_TABLE)}`;
+const AT_HDR = () => ({'Authorization':'Bearer '+CONFIG.AIRTABLE_API_KEY,'Content-Type':'application/json'});
+
+/* ── 비밀번호 ── */
+function tryUnlock(){
+  const v = document.getElementById('pw-input').value;
+  if(v === CONFIG.APP_PASSWORD){
+    document.getElementById('lock-screen').style.display='none';
+    document.getElementById('app').style.display='block';
+    loadBLs();
+  } else {
+    document.getElementById('pw-err').style.display='block';
+    document.getElementById('pw-input').value='';
+  }
+}
+document.getElementById('pw-input').addEventListener('keydown',e=>{ if(e.key==='Enter') tryUnlock(); });
+
+/* ── Airtable CRUD ── */
+async function atFetch(path='', method='GET', body=null){
+  const opts = {method, headers:AT_HDR()};
+  if(body) opts.body = JSON.stringify(body);
+  const res = await fetch(AT_URL()+path, opts);
+  if(!res.ok){ const t=await res.text(); throw new Error(t); }
+  return res.json();
+}
+
+async function loadBLs(){
+  document.getElementById('bl-list').innerHTML = '<div class="loading">불러오는 중...</div>';
+  try {
+    let records=[], offset=null;
+    do {
+      const url = AT_URL() + (offset?`?offset=${offset}`:'');
+      const res = await fetch(url, {headers:AT_HDR()});
+      const d = await res.json();
+      records = records.concat(d.records||[]);
+      offset = d.offset||null;
+    } while(offset);
+    allBLs = records.map(r=>({id:r.id, ...r.fields,
+      docs: r.fields.docs ? JSON.parse(r.fields.docs) : DOCS.map(d=>({key:d.key,status:'미발행'}))
+    }));
+    renderList();
+    if(selId && allBLs.find(b=>b.id===selId)) renderDetail(selId);
+  } catch(e){
+    document.getElementById('bl-list').innerHTML = `<div class="loading" style="color:var(--txt-danger)">불러오기 실패<br><small>${e.message}</small></div>`;
+    if(CONFIG.AIRTABLE_API_KEY==='YOUR_AIRTABLE_API_KEY_HERE'){
+      useDemoMode();
+    }
+  }
+}
+
+/* Airtable 미설정 시 데모 모드 */
+function useDemoMode(){
+  allBLs = [
+    {id:'demo1',blno:'COSCO240001',carrier:'COSCO',pol:'부산 (KRPUS)',pod:'LA (USLAX)',cntr:'CSNU1234567',shipper:'삼성물산',consignee:'US Trading',cargo:'Fresh Apples',etd:'2026-04-18',eta:'2026-05-02',si:'2026-04-14',cy:'2026-04-16',status:'진행중',memo:'',
+     docs:DOCS.map((d,i)=>({key:d.key,status:i<8?'발행완료':i<11?'진행중':'미발행'}))},
+    {id:'demo2',blno:'HMM240033',carrier:'HMM',pol:'부산 (KRPUS)',pod:'Rotterdam (NLRTM)',cntr:'HMMU2345678',shipper:'현대식품',consignee:'Rotterdam Fresh',cargo:'Frozen Berries',etd:'2026-04-10',eta:'2026-05-01',si:'2026-04-04',cy:'2026-04-07',status:'완료',memo:'',
+     docs:DOCS.map(d=>({key:d.key,status:'발행완료'}))},
+  ];
+  showToast('⚠ 데모 모드 — Airtable API 키를 설정하면 실제 저장됩니다');
+  renderList();
+}
+
+async function saveToDB(fields, recordId=null){
+  const payload = {fields:{
+    blno:fields.blno, carrier:fields.carrier, pol:fields.pol, pod:fields.pod,
+    cntr:fields.cntr, shipper:fields.shipper, consignee:fields.consignee,
+    cargo:fields.cargo, etd:fields.etd, eta:fields.eta, si:fields.si, cy:fields.cy,
+    status:fields.status, memo:fields.memo||'',
+    docs: JSON.stringify(fields.docs||DOCS.map(d=>({key:d.key,status:'미발행'})))
+  }};
+  if(recordId){
+    return atFetch('/'+recordId,'PATCH',{fields:payload.fields});
+  } else {
+    return atFetch('','POST',{records:[payload]});
+  }
+}
+
+async function updateDoc(blId, docKey, newStatus){
+  const bl = allBLs.find(b=>b.id===blId);
+  const d = bl.docs.find(x=>x.key===docKey);
+  d.status = newStatus;
+  if(blId.startsWith('demo')){ renderDetail(blId); return; }
+  try {
+    await atFetch('/'+blId,'PATCH',{fields:{docs:JSON.stringify(bl.docs)}});
+  } catch(e){ showToast('저장 실패: '+e.message); }
+  renderDetail(blId);
+}
+
+/* ── 렌더링 ── */
+function renderList(){
+  const ft = filterTxt.toLowerCase();
+  const list = allBLs.filter(b=>
+    (b.blno||'').toLowerCase().includes(ft)||
+    (b.carrier||'').toLowerCase().includes(ft)||
+    (b.shipper||'').toLowerCase().includes(ft)||
+    (b.consignee||'').toLowerCase().includes(ft)
+  );
+  if(!list.length){
+    document.getElementById('bl-list').innerHTML='<div style="padding:20px;text-align:center;font-size:13px;color:var(--txt2)">결과 없음</div>';
+    return;
+  }
+  document.getElementById('bl-list').innerHTML = list.map(b=>{
+    const iss = b.docs.filter(d=>d.status==='발행완료').length;
+    const pct = Math.round(iss/b.docs.length*100);
+    const sc = STATUS_CFG[b.status]||STATUS_CFG['준비중'];
+    return `<div class="bl-row${b.id===selId?' sel':''}" onclick="selectBL('${b.id}')">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <span class="bl-no">${b.blno||'(없음)'}</span>
+        <div style="display:flex;align-items:center;gap:5px">
+          <div style="width:40px"><div class="prog-bar"><div class="prog-fill" style="width:${pct}%;background:${pct===100?'#639922':'#378ADD'}"></div></div></div>
+          <span style="font-size:10px;color:var(--txt2)">${iss}/${b.docs.length}</span>
+          <div class="dot" style="background:${sc.dot}"></div>
+        </div>
+      </div>
+      <div class="bl-meta">
+        <span>${b.carrier||'-'}</span><span>|</span>
+        <span>${(b.pol||'-').split(' ')[0]}→${(b.pod||'-').split(' ')[0]}</span><span>|</span>
+        <span>ETD ${b.etd||'-'}</span>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function selectBL(id){ selId=id; renderList(); renderDetail(id); }
+
+function renderDetail(id){
+  const b = allBLs.find(x=>x.id===id); if(!b) return;
+  const step = getStep(b);
+  const steps=[
+    {lbl:'부킹 확인',     date:b.etd||'미정'},
+    {lbl:'S/I Cutoff',   date:b.si||'미정'},
+    {lbl:'CY Open',      date:b.cy||'미정'},
+    {lbl:'출항 (ETD)',    date:b.etd||'미정'},
+    {lbl:'입항 (ETA)',    date:b.eta||'미정'},
+    {lbl:'화물 인도',     date:'-'},
+  ];
+  const sc = STATUS_CFG[b.status]||STATUS_CFG['준비중'];
+  const iss = b.docs.filter(d=>d.status==='발행완료').length;
+  const pct = Math.round(iss/b.docs.length*100);
+
+  const grps = ['blue','teal','amber','purple'];
+  const docHtml = grps.map(g=>{
+    const gd = DOCS.filter(d=>d.grp===g);
+    const gc = GRP_COLORS[g];
+    return `<div class="doc-group-label">${GRP_NAMES[g]}</div>` +
+      gd.map(d=>{
+        const ds = b.docs.find(x=>x.key===d.key)||{status:'미발행'};
+        const st = ds.status;
+        const dsCls = DS_CLASS[st]||'ds-draft';
+        return `<div class="doc-row">
+          <div class="doc-left">
+            <div class="doc-ic" style="background:${gc.bg};color:${gc.color}">${d.icon}</div>
+            <span style="font-size:13px">${d.label}</span>
+          </div>
+          <div style="display:flex;gap:6px;align-items:center">
+            <button class="ds-btn ${dsCls}" onclick="cycleDoc('${b.id}','${d.key}','${st}')">${st}</button>
+          </div>
+        </div>`;
+      }).join('');
+  }).join('');
+
+  document.getElementById('detail').innerHTML = `
+    <div class="dh">
+      <div>
+        <div class="dh-title">${b.blno||'(없음)'}</div>
+        <div class="dh-sub">${b.carrier||'-'} · ${b.shipper||'-'} → ${b.consignee||'-'} · ${b.cargo||'-'}${b.memo?'<br>'+b.memo:''}</div>
+      </div>
+      <span class="sbadge" style="background:${sc.bg};color:${sc.color}">${b.status||'준비중'}</span>
+    </div>
+    <div class="ig">
+      <div class="ic"><div class="lbl">선적항</div><div class="val">${b.pol||'-'}</div></div>
+      <div class="ic"><div class="lbl">도착항</div><div class="val">${b.pod||'-'}</div></div>
+      <div class="ic"><div class="lbl">컨테이너</div><div class="val">${b.cntr||'-'}</div></div>
+      <div class="ic"><div class="lbl">ETD / ETA</div><div class="val">${b.etd||'-'} / ${b.eta||'-'}</div></div>
+    </div>
+
+    <div class="sec-title">선적 스케줄</div>
+    <div class="tl">
+      ${steps.map((s,i)=>{
+        const cls = i<step?'tl-done':i===step?'tl-cur':'tl-pend';
+        return `<div class="tl-row" style="margin-bottom:${i<steps.length-1?'0':'0'}">
+          <div class="tl-col">
+            <div class="tl-ic ${cls}">${i<step?'✓':i+1}</div>
+            ${i<steps.length-1?'<div class="tl-line"></div>':''}
+          </div>
+          <div style="padding-bottom:${i<steps.length-1?'10':'0'}px">
+            <div class="tl-lbl">${s.lbl}</div>
+            <div class="tl-date">${s.date}</div>
+          </div>
+        </div>`;
+      }).join('')}
+    </div>
+
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+      <div class="sec-title" style="margin:0">선적 서류 (${iss}/${b.docs.length} 발행완료)</div>
+      <div style="width:80px"><div class="prog-bar"><div class="prog-fill" style="width:${pct}%;background:${pct===100?'#639922':'#378ADD'}"></div></div></div>
+    </div>
+    ${docHtml}
+    <div style="display:flex;gap:6px;margin-top:12px;flex-wrap:wrap">
+      <button class="btn" onclick="openModal('${b.id}')">수정</button>
+      <button class="btn" onclick="confirmDelete('${b.id}')" style="color:var(--txt-danger)">삭제</button>
+    </div>
+  `;
+}
+
+function getStep(b){
+  const now = new Date();
+  if(b.status==='완료') return 5;
+  if(b.eta && now>new Date(b.eta)) return 5;
+  if(b.etd && now>new Date(b.etd)) return 4;
+  if(b.cy  && now>new Date(b.cy))  return 3;
+  if(b.si  && now>new Date(b.si))  return 2;
+  return 1;
+}
+
+function cycleDoc(blId, key, curStatus){
+  const next = DS_ORDER[(DS_ORDER.indexOf(curStatus)+1)%DS_ORDER.length];
+  updateDoc(blId, key, next);
+}
+
+function doFilter(v){ filterTxt=v; renderList(); }
+
+/* ── 스케줄 탭 ── */
+function showTab(t, el){
+  document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));
+  el.classList.add('active');
+  document.getElementById('tab-list').style.display = t==='list'?'block':'none';
+  document.getElementById('tab-sched').style.display = t==='sched'?'block':'none';
+  if(t==='sched') renderSched();
+}
+
+function renderSched(){
+  const cnt={'준비중':0,'진행중':0,'완료':0,'주의필요':0};
+  allBLs.forEach(b=>{ if(cnt[b.status]!==undefined) cnt[b.status]++; });
+  const sorted = [...allBLs].sort((a,b)=>(a.etd||'').localeCompare(b.etd||''));
+  document.getElementById('sched-content').innerHTML = `
+    <div class="sum-row">
+      <div class="sum-c"><div class="sum-n">${allBLs.length}</div><div class="sum-l">전체</div></div>
+      <div class="sum-c"><div class="sum-n" style="color:var(--txt-info)">${cnt['진행중']}</div><div class="sum-l">진행중</div></div>
+      <div class="sum-c"><div class="sum-n" style="color:var(--txt-success)">${cnt['완료']}</div><div class="sum-l">완료</div></div>
+      <div class="sum-c"><div class="sum-n" style="color:var(--txt-danger)">${cnt['주의필요']}</div><div class="sum-l">주의</div></div>
+    </div>
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr>
+          <th>B/L No.</th><th>선사</th><th>구간</th><th>Shipper</th><th>ETD</th><th>ETA</th><th>서류 진행</th><th>상태</th>
+        </tr></thead>
+        <tbody>
+          ${sorted.map(b=>{
+            const iss=b.docs.filter(d=>d.status==='발행완료').length;
+            const pct=Math.round(iss/b.docs.length*100);
+            const sc=STATUS_CFG[b.status]||STATUS_CFG['준비중'];
+            return `<tr style="cursor:pointer" onclick="goDetail('${b.id}')">
+              <td style="font-weight:500">${b.blno||'-'}</td>
+              <td>${b.carrier||'-'}</td>
+              <td style="white-space:nowrap">${(b.pol||'-').split(' ')[0]} → ${(b.pod||'-').split(' ')[0]}</td>
+              <td>${b.shipper||'-'}</td>
+              <td>${b.etd||'-'}</td>
+              <td>${b.eta||'-'}</td>
+              <td>
+                <div style="display:flex;align-items:center;gap:6px">
+                  <div style="width:60px"><div class="prog-bar"><div class="prog-fill" style="width:${pct}%;background:${pct===100?'#639922':'#378ADD'}"></div></div></div>
+                  <span style="font-size:11px;color:var(--txt2)">${iss}/${b.docs.length}</span>
+                </div>
+              </td>
+              <td><span class="sbadge" style="background:${sc.bg};color:${sc.color}">${b.status||'-'}</span></td>
+            </tr>`;
+          }).join('')}
+        </tbody>
+      </table>
+    </div>`;
+}
+
+function goDetail(id){
+  document.querySelectorAll('.tab').forEach((t,i)=>{t.classList.remove('active');if(i===0)t.classList.add('active')});
+  document.getElementById('tab-list').style.display='block';
+  document.getElementById('tab-sched').style.display='none';
+  selectBL(id);
+}
+
+/* ── 모달 ── */
+function openModal(id){
+  editId=id;
+  const b=id?allBLs.find(x=>x.id===id):null;
+  document.getElementById('modal-title').textContent = b?'B/L 수정':'신규 B/L 등록';
+  const fields=['blno','carrier','pol','pod','cntr','shipper','consignee','cargo','etd','eta','si','cy','memo'];
+  fields.forEach(k=>{ const el=document.getElementById('f-'+k); if(el) el.value=b?(b[k]||''):''; });
+  if(b) document.getElementById('f-status').value=b.status||'준비중';
+  document.getElementById('modal-wrap').classList.add('show');
+}
+function closeModal(){ document.getElementById('modal-wrap').classList.remove('show'); }
+
+async function saveBL(){
+  const btn = document.getElementById('save-btn');
+  btn.disabled=true; btn.textContent='저장 중...';
+  const fields={
+    blno:     document.getElementById('f-blno').value||'(미입력)',
+    carrier:  document.getElementById('f-carrier').value||'-',
+    pol:      document.getElementById('f-pol').value||'-',
+    pod:      document.getElementById('f-pod').value||'-',
+    cntr:     document.getElementById('f-cntr').value||'-',
+    shipper:  document.getElementById('f-shipper').value||'-',
+    consignee:document.getElementById('f-consignee').value||'-',
+    cargo:    document.getElementById('f-cargo').value||'-',
+    etd:      document.getElementById('f-etd').value||'',
+    eta:      document.getElementById('f-eta').value||'',
+    si:       document.getElementById('f-si').value||'',
+    cy:       document.getElementById('f-cy').value||'',
+    status:   document.getElementById('f-status').value,
+    memo:     document.getElementById('f-memo').value||'',
+  };
+  if(editId && editId.startsWith('demo')){
+    const idx=allBLs.findIndex(x=>x.id===editId);
+    allBLs[idx]={...allBLs[idx],...fields};
+    closeModal(); renderList(); renderDetail(editId);
+    btn.disabled=false; btn.textContent='저장'; return;
+  }
+  try {
+    if(editId){
+      await saveToDB(fields, editId);
+      showToast('저장되었습니다');
+    } else {
+      fields.docs = DOCS.map(d=>({key:d.key,status:'미발행'}));
+      const res = await saveToDB(fields);
+      const nr = res.records?.[0];
+      if(nr) allBLs.unshift({id:nr.id,...nr.fields, docs:fields.docs});
+    }
+    closeModal(); await loadBLs();
+    if(editId) renderDetail(editId);
+  } catch(e){ showToast('저장 실패: '+e.message); }
+  btn.disabled=false; btn.textContent='저장';
+}
+
+async function confirmDelete(id){
+  if(!confirm('이 B/L을 삭제하시겠습니까?')) return;
+  if(id.startsWith('demo')){ allBLs=allBLs.filter(b=>b.id!==id); selId=null; renderList(); document.getElementById('detail').innerHTML=''; return; }
+  try {
+    await fetch(AT_URL()+'/'+id, {method:'DELETE', headers:AT_HDR()});
+    showToast('삭제되었습니다');
+    selId=null;
+    document.getElementById('detail').innerHTML='';
+    await loadBLs();
+  } catch(e){ showToast('삭제 실패: '+e.message); }
+}
+
+/* ── 토스트 ── */
+function showToast(msg, dur=2500){
+  const t=document.getElementById('toast');
+  t.textContent=msg; t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'), dur);
+}
+
+document.getElementById('modal-wrap').addEventListener('click',e=>{
+  if(e.target===document.getElementById('modal-wrap')) closeModal();
+});
+</script>
+</body>
+</html>
